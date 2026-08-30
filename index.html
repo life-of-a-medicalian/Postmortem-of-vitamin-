@@ -1,0 +1,682 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Postmortem of Vitamin</title>
+<style>
+:root{
+  --bg:#fff5f8;
+  --card:#ffffff;
+  --pink-light:#ffe1ec;
+  --pink:#ff9fc2;
+  --pink-dark:#e5588a;
+  --rose:#c94277;
+  --text:#3a2530;
+  --muted:#8a6b78;
+  --good:#3fa76b;
+  --bad:#e0446a;
+  --shadow:0 8px 24px rgba(233,120,160,0.18);
+}
+*{box-sizing:border-box;}
+body{
+  margin:0;
+  font-family:'Segoe UI',Roboto,Arial,sans-serif;
+  background:linear-gradient(180deg,#fff5f8,#ffeaf2 40%,#fff5f8);
+  color:var(--text);
+  scroll-behavior:smooth;
+}
+nav{
+  position:sticky;top:0;z-index:100;
+  background:rgba(255,255,255,0.9);
+  backdrop-filter:blur(8px);
+  display:flex;flex-wrap:wrap;gap:6px;
+  padding:12px 18px;
+  border-bottom:2px solid var(--pink-light);
+  justify-content:center;
+}
+nav a{
+  color:var(--rose);
+  text-decoration:none;
+  font-weight:600;
+  padding:8px 14px;
+  border-radius:20px;
+  font-size:0.9rem;
+  transition:.2s;
+}
+nav a:hover{background:var(--pink-light);}
+header.hero{
+  text-align:center;
+  padding:60px 20px 40px;
+}
+header.hero h1{
+  font-size:2.6rem;
+  color:var(--rose);
+  margin-bottom:6px;
+  letter-spacing:1px;
+}
+header.hero p{color:var(--muted);font-size:1.1rem;margin-top:0;}
+.hero-imgs{
+  display:flex;gap:16px;justify-content:center;flex-wrap:wrap;
+  margin-top:24px;
+}
+.hero-imgs img{
+  width:220px;height:150px;object-fit:cover;
+  border-radius:16px;box-shadow:var(--shadow);
+  border:3px solid #fff;
+}
+section{
+  max-width:980px;
+  margin:0 auto 60px;
+  padding:0 20px;
+  opacity:0;
+  transform:translateY(30px);
+  transition:opacity .7s ease, transform .7s ease;
+}
+section.visible{opacity:1;transform:translateY(0);}
+.section-card{
+  background:var(--card);
+  border-radius:24px;
+  box-shadow:var(--shadow);
+  padding:36px;
+  border:1px solid var(--pink-light);
+}
+.vit-banner{
+  display:flex;align-items:center;gap:24px;flex-wrap:wrap;
+  margin-bottom:28px;
+}
+.vit-banner img{
+  width:180px;height:180px;object-fit:cover;border-radius:20px;
+  box-shadow:var(--shadow);
+}
+.vit-title h2{
+  font-size:2rem;color:var(--rose);margin:0 0 6px;
+}
+.vit-title p{color:var(--muted);margin:0;}
+h3{color:var(--pink-dark);border-left:5px solid var(--pink);padding-left:10px;margin-top:32px;}
+h4{color:var(--rose);margin-bottom:6px;}
+table{width:100%;border-collapse:collapse;margin:14px 0;}
+th,td{padding:10px 12px;border:1px solid var(--pink-light);text-align:left;font-size:0.95rem;}
+th{background:var(--pink-light);color:var(--rose);}
+ul{line-height:1.7;}
+.pill{
+  display:inline-block;background:var(--pink-light);color:var(--rose);
+  padding:4px 12px;border-radius:14px;font-size:0.85rem;font-weight:600;margin:4px 6px 4px 0;
+}
+.two-col{display:flex;gap:24px;flex-wrap:wrap;}
+.two-col>div{flex:1;min-width:250px;}
+.placeholder-card{
+  text-align:center;padding:20px;
+}
+.placeholder-card img{width:100%;max-width:260px;border-radius:16px;box-shadow:var(--shadow);}
+.placeholder-card p{color:var(--muted);font-style:italic;}
+
+/* Exam styling */
+.exam-controls{display:flex;gap:10px;flex-wrap:wrap;justify-content:center;margin-bottom:24px;}
+button{
+  background:linear-gradient(135deg,var(--pink),var(--rose));
+  color:#fff;border:none;padding:10px 20px;border-radius:20px;
+  font-weight:600;cursor:pointer;font-size:0.95rem;
+  box-shadow:0 4px 12px rgba(201,66,119,0.3);
+  transition:.2s;
+}
+button:hover{transform:translateY(-2px);}
+button.secondary{background:#fff;color:var(--rose);border:2px solid var(--pink);}
+.q-card{
+  background:var(--pink-light);
+  border-radius:16px;
+  padding:20px;
+  margin-bottom:18px;
+}
+.q-card h4{margin-top:0;}
+.opt{
+  display:block;width:100%;text-align:left;
+  background:#fff;border:2px solid var(--pink);color:var(--text);
+  margin:6px 0;padding:10px 14px;border-radius:12px;cursor:pointer;font-size:0.95rem;
+}
+.opt:hover{background:var(--pink-light);}
+.opt.correct{background:var(--good);color:#fff;border-color:var(--good);}
+.opt.incorrect{background:var(--bad);color:#fff;border-color:var(--bad);}
+.explain{
+  margin-top:10px;background:#fff;border-left:4px solid var(--rose);
+  padding:10px 14px;border-radius:8px;font-size:0.9rem;display:none;
+}
+#examSummary{text-align:center;font-size:1.3rem;color:var(--rose);margin:20px 0;font-weight:700;}
+#progressBar{height:10px;background:#fff;border-radius:6px;overflow:hidden;margin-bottom:20px;}
+#progressFill{height:100%;background:linear-gradient(90deg,var(--pink),var(--rose));width:0%;transition:.3s;}
+
+/* SAQ styling */
+.saq-group h3{margin-top:36px;}
+.saq-item{
+  background:var(--pink-light);border-radius:14px;padding:14px 18px;margin-bottom:10px;
+}
+.saq-item b{color:var(--rose);}
+.saq-sub{margin:6px 0 0 18px;color:var(--text);}
+
+footer{
+  text-align:center;padding:30px;color:var(--muted);font-size:0.85rem;
+}
+</style>
+</head>
+<body>
+
+<nav>
+  <a href="#home">Home</a>
+  <a href="#vitaminA">Vitamin A</a>
+  <a href="#vitaminD">Vitamin D</a>
+  <a href="#vitaminE">Vitamin E</a>
+  <a href="#others">B / C / K</a>
+  <a href="#exam">Exam (MCQ)</a>
+  <a href="#saq">SAQ Bank</a>
+</nav>
+
+<header class="hero" id="home">
+  <h1>🌸 Postmortem of Vitamin</h1>
+  <p>A complete, exam-ready biochemistry revision hub — Vitamins A, D & E</p>
+  <div class="hero-imgs">
+    <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/Vitamins.jfif" alt="Vitamins">
+    <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/Vitamin%20Supplements%20-%20Healthy%20Living.jfif" alt="Vitamin Supplements">
+    <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/Vitamin%20food%20infographic%20_%20Premium%20Vector.jfif" alt="Vitamin Food Infographic">
+  </div>
+</header>
+
+<!-- ============ VITAMIN A ============ -->
+<section id="vitaminA">
+  <div class="section-card">
+    <div class="vit-banner">
+      <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/vitamin%20a.jfif" alt="Vitamin A">
+      <div class="vit-title">
+        <h2>Vitamin A (Retinol)</h2>
+        <p>Retinoids • Vision • Epithelial Growth • Reproduction</p>
+      </div>
+    </div>
+
+    <h3>Retinoids</h3>
+    <p>Chemically related compounds derived from Vitamin A: <b>retinol, retinal, and retinoic acid</b>.</p>
+    <span class="pill">β-Carotene = pro-vitamin (precursor)</span>
+
+    <div class="two-col">
+      <div>
+        <h4>Retinol (Vitamin A alcohol)</h4>
+        <ul><li>An alcoholic compound</li><li>Found in animal tissue as retinyl esters with long-chain fatty acids</li></ul>
+      </div>
+      <div>
+        <h4>Retinal (Vitamin A aldehyde)</h4>
+        <ul><li>Derived from oxidation of retinol</li><li>Retinol ⇌ Retinal (inter-convertible)</li></ul>
+      </div>
+      <div>
+        <h4>Retinoic Acid (Vitamin A acid)</h4>
+        <ul><li>Derived from oxidation of retinal</li><li>This conversion is <b>irreversible</b></li></ul>
+      </div>
+    </div>
+
+    <h3>Sources</h3>
+    <div class="two-col">
+      <div><h4>Animal (preformed)</h4><ul><li>Liver</li><li>Kidney</li><li>Egg yolk</li><li>Whole milk</li></ul></div>
+      <div><h4>Plant (as β-Carotene)</h4><ul><li>Ripe mango</li><li>Ripe papaya</li><li>Carrot</li><li>Pumpkin</li><li>Green leafy vegetables</li></ul></div>
+    </div>
+
+    <h3>RDA</h3>
+    <table><tr><th>Group</th><th>RDA</th></tr>
+    <tr><td>Adult Male</td><td>5000 I.U.</td></tr>
+    <tr><td>Adult Female</td><td>4000 I.U.</td></tr></table>
+
+    <h3>Functions</h3>
+    <table>
+    <tr><th>Active Form</th><th>Function</th></tr>
+    <tr><td>Retinol</td><td>Essential for reproduction</td></tr>
+    <tr><td>Retinal</td><td>Dim-light & colour vision — forms visual pigment in rods & cones</td></tr>
+    <tr><td>Retinoic Acid</td><td>Cellular growth, epithelial differentiation, mucus secretion</td></tr>
+    <tr><td>β-Carotene</td><td>Antioxidant</td></tr>
+    </table>
+
+    <h3>The Visual Cycle</h3>
+    <p>Rods (dim light) and cones (bright light) contain <b>rhodopsin</b> = opsin + 11-cis-retinal.</p>
+    <ul>
+      <li>Light → Rhodopsin → all-trans-retinal (separates from opsin)</li>
+      <li>All-trans-retinal → (NADPH reductase) → all-trans-retinol</li>
+      <li>Transported to liver → isomerase → 11-cis-retinol</li>
+      <li>Oxidised (NADPH reductase) at retinal epithelium → 11-cis-retinal (via isomerase)</li>
+      <li>11-cis-retinal + opsin → rhodopsin regenerated</li>
+    </ul>
+
+    <h3>Deficiency Manifestations</h3>
+    <div class="two-col">
+      <div><h4>On Vision</h4><ul>
+        <li>Night blindness (Nyctalopia)</li><li>Conjunctival xerosis</li><li>Bitot's spot</li>
+        <li>Corneal xerosis</li><li>Corneal ulceration / Keratomalacia</li><li>Corneal scarring</li>
+        <li>Xerophthalmic fundi</li></ul></div>
+      <div><h4>Other Systems</h4><ul>
+        <li>Growth retardation</li><li>Male sterility</li>
+        <li>Skin: dryness/roughness ("toad skin"), papular eruption, follicular hyperkeratosis</li>
+        <li>Increased susceptibility to GIT & respiratory infections</li></ul></div>
+    </div>
+
+    <h3>Key Ocular Definitions</h3>
+    <ul>
+      <li><b>Xerophthalmia:</b> dryness and keratinization of cornea and conjunctiva</li>
+      <li><b>Keratomalacia:</b> cornea softening, ulceration, photophobia, fibrosis/scarring → blindness</li>
+      <li><b>Bitot's Spot:</b> white, triangular plaques firmly adherent to conjunctiva</li>
+    </ul>
+
+    <h3>Toxicity (Hypervitaminosis A)</h3>
+    <p>Abdominal pain • Nausea • Vomiting • Headache • Dizziness • Weight loss • Hair loss • Dermatitis • Irritability • ↑ I.C.P. • Hepatomegaly • Teratogenicity</p>
+  </div>
+</section>
+
+<!-- ============ VITAMIN D ============ -->
+<section id="vitaminD">
+  <div class="section-card">
+    <div class="vit-banner">
+      <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/D.jfif" alt="Vitamin D">
+      <div class="vit-title">
+        <h2>Vitamin D</h2>
+        <p>The vitamin that behaves like a hormone</p>
+      </div>
+    </div>
+
+    <p>A sterol that acts physiologically like a hormone. Two natural forms: <b>Ergocalciferol (D2)</b> — plant, and <b>Cholecalciferol (D3)</b> — animal.</p>
+
+    <h3>Sources</h3>
+    <div class="two-col">
+      <div><h4>Exogenous / Dietary</h4><ul><li>Fatty fish</li><li>Fish liver oil</li><li>Milk & milk products</li><li>Egg yolk</li></ul></div>
+      <div><h4>Endogenous</h4><ul><li>7-Dehydrocholesterol (skin) → UV → Cholecalciferol</li><li>~10 min daily sun exposure is enough to prevent deficiency</li></ul></div>
+    </div>
+
+    <h3>RDA</h3>
+    <table><tr><th>Group</th><th>RDA</th></tr>
+    <tr><td>Adult</td><td>200 I.U.</td></tr>
+    <tr><td>Children</td><td>400 I.U.</td></tr>
+    <tr><td>Active Form</td><td>1,25-Dihydroxycholecalciferol (Calcitriol)</td></tr></table>
+
+    <h3>Activation Pathway</h3>
+    <ul>
+      <li><b>Skin:</b> 7-Dehydrocholesterol —(UV)→ Cholecalciferol (D3)</li>
+      <li><b>Diet:</b> Plant → Ergocalciferol (D2); Animal → Cholecalciferol (D3)</li>
+      <li><b>Liver:</b> Cholecalciferol —(25-hydroxylase)→ 25-Hydroxycholecalciferol</li>
+      <li><b>Kidney:</b> 25-OH-D —(1α-hydroxylase)→ Calcitriol (active hormone)</li>
+    </ul>
+
+    <h3>Functions</h3>
+    <ul>
+      <li>Mineralization of bones and teeth</li>
+      <li>Maintains plasma Ca²⁺: ↑ intestinal absorption, ↓ urinary loss + ↑ reabsorption, PTH-mediated bone resorption</li>
+    </ul>
+
+    <h3>Deficiency</h3>
+    <p>Less common in tropical countries. Causes: insufficient sunlight, poor diet, fat malabsorption.</p>
+    <p><b>Rickets</b> (children) • <b>Osteomalacia</b> (adults)</p>
+
+    <h4>Rickets — features</h4>
+    <p>Bow legs, knock knees, rickety rosary, frontal bossing, pigeon chest, soft skull, soft/pliable bones, impaired growth, bent weight-bearing bones.</p>
+
+    <table>
+      <tr><th>Type</th><th>Defect</th><th>Treatment</th></tr>
+      <tr><td>Nutritional</td><td>Poor Ca²⁺ absorption (deficient Vit D/sunlight)</td><td>Vitamin D</td></tr>
+      <tr><td>Renal</td><td>↓ renal Vit D activation (CRF)</td><td>Calcitriol</td></tr>
+      <tr><td>Hypophosphatemic</td><td>Defective PO₄³⁻ reabsorption</td><td>Vitamin D + phosphate</td></tr>
+      <tr><td>Vitamin D–resistant</td><td>Defective HCO₃⁻, PO₄³⁻, glucose, amino acid reabsorption</td><td>—</td></tr>
+    </table>
+
+    <h4>Osteomalacia</h4>
+    <p>Greek: "osteon" (bone) + "malacia" (softness). Defective calcification of bone matrix → softer bones, ↑ fracture risk.</p>
+    <p>Investigations: Serum Ca²⁺ ↓, Serum PO₄ ↓, Serum ALP ↑</p>
+
+    <h4>Osteoporosis</h4>
+    <p>Loss of bone mass per unit volume; matrix remains normal. Highest risk: post-menopausal women &gt;65 years. Investigation: X-ray (↓ bone mass).</p>
+
+    <h3>Toxicity</h3>
+    <p><b>Most toxic of all vitamins.</b> ↑ Ca²⁺ absorption → hypercalcemia → renal stones; loss of appetite; nausea; ↑ thirst; weight loss.</p>
+
+    <h3>Why Vitamin D is a Hormone</h3>
+    <ul>
+      <li>D3 synthesized in skin (UV)</li>
+      <li>Calcitriol (active form) synthesized in kidney</li>
+      <li>3 target organs: bone, intestine, kidney</li>
+      <li>Acts like a steroid hormone — cytosolic receptor → hormone-receptor complex → acts on DNA → stimulates Ca-binding protein synthesis</li>
+      <li>Self-regulated by feedback</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ VITAMIN E ============ -->
+<section id="vitaminE">
+  <div class="section-card">
+    <div class="vit-banner">
+      <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/Vitamin%20E.jfif" alt="Vitamin E">
+      <div class="vit-title">
+        <h2>Vitamin E (Tocopherol)</h2>
+        <p>The "antisterility vitamin" — nature's antioxidant</p>
+      </div>
+    </div>
+
+    <h3>Chemistry</h3>
+    <ul>
+      <li>~8 tocopherols identified; α-tocopherol is most active</li>
+      <li>Known as the "antisterility vitamin"</li>
+      <li>A naturally occurring antioxidant</li>
+    </ul>
+
+    <h3>Sources</h3>
+    <div class="two-col">
+      <div><h4>Plant</h4><ul><li>Vegetable oils (corn, peanut, sunflower)</li><li>Green leafy vegetables</li></ul></div>
+      <div><h4>Animal</h4><ul><li>Liver, meat, fish, fish oil, milk & products</li></ul></div>
+    </div>
+
+    <h3>RDA</h3>
+    <table><tr><th>Group</th><th>RDA</th></tr>
+    <tr><td>Male</td><td>10 mg</td></tr><tr><td>Female</td><td>8 mg</td></tr>
+    <tr><td>Active Form</td><td>α-Tocopherol</td></tr></table>
+
+    <h3>Functions</h3>
+    <ul>
+      <li><b>Antioxidant:</b> membrane antioxidant, prevents PUFA peroxidation, prevents oxidation of Vit A & β-carotene</li>
+      <li><b>Reproductive:</b> prevents sterility</li>
+      <li><b>Prophylactic:</b> ↓ atherosclerosis risk, delays cataract onset</li>
+      <li>Helps in cell signalling</li>
+      <li>Required for electron transport chain</li>
+      <li>Increases heme synthesis</li>
+    </ul>
+
+    <h3>Deficiency</h3>
+    <ul>
+      <li>Hemolytic anemia of the newborn (fragile RBC membrane → peroxidation)</li>
+      <li>Neurological disorder</li>
+    </ul>
+    <p>Seen in: chronic liver disease, cystic fibrosis, severe fat malabsorption.</p>
+
+    <h3>Toxicity</h3>
+    <p><b>Least toxic of all vitamins.</b></p>
+  </div>
+</section>
+
+<!-- ============ B / C / K PLACEHOLDER ============ -->
+<section id="others">
+  <div class="section-card">
+    <h2 style="color:var(--rose);text-align:center;">Vitamin B, C & K</h2>
+    <p style="text-align:center;color:var(--muted);">Detailed notes for these weren't in the source docs yet — send them over and this section gets the same full treatment as A/D/E.</p>
+    <div class="two-col">
+      <div class="placeholder-card">
+        <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/B.jfif" alt="Vitamin B">
+        <h4>Vitamin B-Complex</h4>
+        <p>Content coming soon</p>
+      </div>
+      <div class="placeholder-card">
+        <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/C.jfif" alt="Vitamin C">
+        <h4>Vitamin C</h4>
+        <p>Content coming soon</p>
+      </div>
+      <div class="placeholder-card">
+        <img src="https://raw.githubusercontent.com/life-of-a-medicalian/website-assests/22fb9d109e08df0fb6aa0be0cd35d81ee20c30c5/Vitamins.jfif" alt="Vitamin K">
+        <h4>Vitamin K</h4>
+        <p>Content coming soon</p>
+      </div>
+    </div>
+    <h3>B-Complex quick reference (from your classification notes)</h3>
+    <table>
+      <tr><th>Vitamin</th><th>Chemical Name</th><th>Active/Co-enzyme Form</th></tr>
+      <tr><td>B1</td><td>Thiamine</td><td>TPP</td></tr>
+      <tr><td>B2</td><td>Riboflavin</td><td>FAD, FMN</td></tr>
+      <tr><td>B3</td><td>Niacin</td><td>NAD⁺, NADP⁺</td></tr>
+      <tr><td>B5</td><td>Pantothenic acid</td><td>Coenzyme-A</td></tr>
+      <tr><td>B6</td><td>Pyridoxine</td><td>Pyridoxal phosphate</td></tr>
+      <tr><td>B7</td><td>Biotin</td><td>Enzyme-biotin complex</td></tr>
+      <tr><td>B12</td><td>Cobalamin</td><td>Methylcobalamin, 5-deoxyadenosylcobalamin</td></tr>
+      <tr><td>Folic Acid</td><td>Folic acid</td><td>THF</td></tr>
+    </table>
+  </div>
+</section>
+
+<!-- ============ EXAM SECTION ============ -->
+<section id="exam">
+  <div class="section-card">
+    <h2 style="text-align:center;color:var(--rose);">📝 Exam Zone — 94 MCQs</h2>
+    <p style="text-align:center;color:var(--muted);">Answer, see the explanation instantly, and retake as many times as you want — questions reshuffle every attempt.</p>
+    <div class="exam-controls">
+      <button onclick="startExam()">Start / Restart Exam</button>
+      <button class="secondary" onclick="toggleExplainMode()">Explain Mode: <span id="explainModeLabel">After Answer</span></button>
+    </div>
+    <div id="progressBar"><div id="progressFill"></div></div>
+    <div id="examSummary"></div>
+    <div id="examContainer"></div>
+  </div>
+</section>
+
+<!-- ============ SAQ SECTION ============ -->
+<section id="saq">
+  <div class="section-card">
+    <h2 style="text-align:center;color:var(--rose);">📖 Short & Long Answer Question Bank</h2>
+    <p style="text-align:center;color:var(--muted);">Straight from the exam-style practice set — for written & viva prep.</p>
+    <div id="saqContainer"></div>
+  </div>
+</section>
+
+<footer>Made with 🌸 for exam prep — Postmortem of Vitamin</footer>
+
+<script>
+/* ---------- Scroll reveal ---------- */
+const sections=document.querySelectorAll('section');
+const obs=new IntersectionObserver(entries=>{
+  entries.forEach(e=>{ if(e.isIntersecting) e.target.classList.add('visible'); });
+},{threshold:0.1});
+sections.forEach(s=>obs.observe(s));
+
+/* ---------- MCQ DATA (all 94 questions) ---------- */
+const questions=[
+{q:"Vitamins are best defined as:",o:["Inorganic nutrients required in large quantities","Organic nutrients required in small quantities for a variety of biochemical functions, generally not adequately synthesized by the body","Macronutrients that provide energy","Enzymes that catalyze all metabolic reactions"],a:1,e:"Vitamins are organic nutrients needed in small amounts; they generally cannot be synthesized by the body, or if synthesized, not in amounts sufficient to meet demand — so they must be supplied through diet."},
+{q:"Vitamins are broadly classified on the basis of their:",o:["Molecular weight","Solubility (fat-soluble vs water-soluble)","Taste","Source (plant or animal only)"],a:1,e:"The fundamental classification of vitamins is based on solubility — fat-soluble (A, D, E, K) and water-soluble (B-complex and C)."},
+{q:"Which of the following is NOT a fat-soluble vitamin?",o:["Vitamin A","Vitamin D","Vitamin C","Vitamin K"],a:2,e:"Vitamin C is water-soluble. The fat-soluble vitamins are A, D, E, and K."},
+{q:"The water-soluble B-complex group is sub-classified by function into energy-releasing, haemopoietic, and:",o:["Antioxidant vitamins","Others (e.g., Vitamin B6)","Structural vitamins","Hormonal vitamins"],a:1,e:"The B-complex is grouped as energy-releasing (B1, B2, B3), haemopoietic (folic acid, B12), and others (e.g., B6)."},
+{q:"Which vitamins belong to the 'energy-releasing' subgroup of the B-complex?",o:["Folic acid and B12","B1 (Thiamine) and B2 (Riboflavin)","B6 alone","Vitamin C"],a:1,e:"Thiamine (B1) and Riboflavin (B2), along with Niacin (B3), function as coenzymes in energy-releasing biochemical reactions."},
+{q:"The chemical name of Vitamin B1 is:",o:["Riboflavin","Thiamine","Niacin","Biotin"],a:1,e:"Vitamin B1 = Thiamine; its active co-enzyme form is TPP (Thiamine pyrophosphate)."},
+{q:"The active co-enzyme form of Vitamin B1 is:",o:["FAD","TPP (Thiamine pyrophosphate)","NAD⁺","Coenzyme A"],a:1,e:"Thiamine is converted to TPP, which acts as a co-enzyme in decarboxylation reactions."},
+{q:"Vitamin B2 is chemically known as:",o:["Riboflavin","Pyridoxine","Cobalamin","Folic acid"],a:0,e:"Vitamin B2 = Riboflavin, with active co-enzyme forms FAD and FMN."},
+{q:"The active co-enzyme forms of Riboflavin (Vitamin B2) are:",o:["TPP","NAD⁺ / NADP⁺","FAD and FMN","Coenzyme A"],a:2,e:"Riboflavin is converted into FAD and FMN, both redox coenzymes."},
+{q:"Niacin is the chemical name of which vitamin, and what are its coenzyme forms?",o:["B1; TPP","B3; NAD⁺ and NADP⁺","B6; Pyridoxal phosphate","B12; Methylcobalamin"],a:1,e:"Niacin = Vitamin B3, converted to the coenzymes NAD⁺ and NADP⁺, essential for redox reactions."},
+{q:"Pantothenic acid is the chemical name of:",o:["Vitamin B5","Vitamin B6","Vitamin B7","Vitamin B12"],a:0,e:"Pantothenic acid (B5) forms Coenzyme A (CoA), central to fatty acid and energy metabolism."},
+{q:"Pyridoxine is another name for:",o:["Vitamin B3","Vitamin B6","Vitamin B7","Folic acid"],a:1,e:"Pyridoxine (B6) is converted to its active form, pyridoxal phosphate, a coenzyme in amino acid metabolism."},
+{q:"Biotin corresponds to which B-vitamin?",o:["Vitamin B5","Vitamin B6","Vitamin B7","Vitamin B12"],a:2,e:"Biotin = Vitamin B7; its active form is the enzyme-biotin complex, important in carboxylation reactions."},
+{q:"Cobalamin is the chemical name of:",o:["Vitamin B6","Vitamin B7","Vitamin B12","Folic acid"],a:2,e:"Cobalamin (Vitamin B12) has active forms methylcobalamin and 5-deoxyadenosylcobalamin."},
+{q:"THF (Tetrahydrofolate) is the active form of:",o:["Vitamin B12","Folic acid","Vitamin B6","Biotin"],a:1,e:"Folic acid (F.A.) is converted into THF, essential for one-carbon transfer reactions in nucleotide synthesis."},
+{q:"Which B-vitamins belong to the haemopoietic (blood-forming) subgroup?",o:["B1 and B2","Folic acid and Vitamin B12","B6 only","B3 only"],a:1,e:"Folic acid and Vitamin B12 are grouped as haemopoietic vitamins due to their role in blood cell formation."},
+{q:"The retinoid group of chemical compounds related to Vitamin A includes:",o:["Cholecalciferol only","Retinol, retinal, and retinoic acid","Tocopherol only","Phylloquinone"],a:1,e:"Retinoids are a class of chemically related Vitamin A compounds: retinol, retinal, and retinoic acid."},
+{q:"Vitamin D3 is chemically known as:",o:["Ergocalciferol","Cholecalciferol","Calcitriol","Tocopherol"],a:1,e:"Vitamin D3 = Cholecalciferol (animal source); D2 = Ergocalciferol (plant source)."},
+{q:"The active hormonal form of Vitamin D is:",o:["Cholecalciferol","7-Dehydrocholesterol","Calcitriol (1,25-dihydroxycholecalciferol)","25-Hydroxycholecalciferol"],a:2,e:"Calcitriol is the fully activated, biologically active hormonal form of Vitamin D, formed in the kidney."},
+{q:"Tocopherol is the chemical name of:",o:["Vitamin A","Vitamin D","Vitamin E","Vitamin K"],a:2,e:"Vitamin E = Tocopherol; its most biologically active form is α-tocopherol."},
+{q:"Phylloquinone is the chemical name of:",o:["Vitamin K1","Vitamin K2","Vitamin K3","Vitamin E"],a:0,e:"Phylloquinone = Vitamin K1 (plant-derived); Menaquinone = K2; Menadione = K3 (synthetic)."},
+{q:"Which statement about water-soluble vitamins is TRUE?",o:["Stored significantly in the liver","Lost by heat above 100°C and readily excreted through urine","Deficiency develops slowly","All are highly toxic in excess"],a:1,e:"Water-soluble vitamins are heat-labile above 100°C, not stored (except B12), and readily excreted in urine."},
+{q:"Which water-soluble vitamin is an exception, being stored in the body?",o:["Vitamin C","Vitamin B12","Vitamin B6","Folic acid"],a:1,e:"Unlike other water-soluble vitamins, Vitamin B12 is stored in significant amounts, mainly in the liver."},
+{q:"Fat-soluble vitamins are absorbed and transported along with:",o:["Water","Dietary fat","Glucose","Amino acids"],a:1,e:"Being lipid-soluble, these vitamins are released, absorbed, and transported together with dietary fat."},
+{q:"Among the fat-soluble vitamins, which one uniquely has co-enzyme activity?",o:["Vitamin A","Vitamin D","Vitamin E","Vitamin K"],a:3,e:"Vitamin K is the only fat-soluble vitamin that acts as a co-enzyme (in carboxylation of clotting factors)."},
+{q:"Deficiency signs and symptoms of fat-soluble vitamins typically:",o:["Develop quickly, within days","Develop slowly, over a longer period","Never develop","Appear only in children"],a:1,e:"Because fat-soluble vitamins are stored in liver and adipose tissue, deficiency takes longer to manifest."},
+{q:"Toxicity is rare in which group of vitamins?",o:["Fat-soluble","Water-soluble","Both equally","Neither"],a:1,e:"Because water-soluble vitamins are readily excreted in urine and not stored, toxicity from excess is rare."},
+{q:"Correction of deficiency symptoms is generally quicker in:",o:["Fat-soluble vitamins","Water-soluble vitamins","Minerals","None of these"],a:1,e:"Since water-soluble vitamins are not stored, replenishment and symptom correction occur relatively quickly."},
+{q:"Fat-soluble vitamins are stored mainly in the:",o:["Kidneys and blood","Liver and adipose tissue","Muscles only","Skin only"],a:1,e:"Significant amounts of fat-soluble vitamins are stored in the liver and adipose (fat) tissue."},
+{q:"The pro-vitamin (precursor) form of Vitamin A is:",o:["Retinal","β-Carotene","Retinoic acid","Opsin"],a:1,e:"β-Carotene, found in plant sources, is the precursor converted in the body to active Vitamin A."},
+{q:"Retinol is chemically classified as a/an:",o:["Aldehyde","Alcohol","Carboxylic acid","Ketone"],a:1,e:"Retinol is 'Vitamin A alcohol' and is found in animal tissue as retinyl esters with long-chain fatty acids."},
+{q:"Retinal (Vitamin A aldehyde) is derived from:",o:["Reduction of retinoic acid","Oxidation of retinol","Oxidation of retinoic acid","Direct conversion of β-carotene without intermediates"],a:1,e:"Retinal is formed by oxidation of retinol, and the two are inter-convertible."},
+{q:"The conversion of retinal to retinoic acid is:",o:["Reversible","Irreversible","Catalyzed only by isomerase","Not physiologically relevant"],a:1,e:"Unlike retinol ↔ retinal, the oxidation of retinal to retinoic acid is an irreversible step."},
+{q:"Which of the following is an ANIMAL source of Vitamin A?",o:["Carrot","Ripe mango","Liver","Pumpkin"],a:2,e:"Liver, kidney, egg yolk, and whole milk are animal sources of preformed Vitamin A (retinol)."},
+{q:"Which of the following is a PLANT source of Vitamin A (as β-carotene)?",o:["Egg yolk","Whole milk","Green leafy vegetables","Kidney"],a:2,e:"Ripe mango, papaya, carrot, pumpkin, and green leafy vegetables provide β-carotene."},
+{q:"The RDA of Vitamin A for an adult male is:",o:["4000 I.U.","5000 I.U.","200 I.U.","10 mg"],a:1,e:"The RDA of Vitamin A for adult males is 5000 I.U."},
+{q:"The RDA of Vitamin A for an adult female is:",o:["5000 I.U.","4000 I.U.","400 I.U.","8 mg"],a:1,e:"The RDA of Vitamin A for adult females is 4000 I.U."},
+{q:"Which active form of Vitamin A is essential for reproduction?",o:["Retinal","Retinol","Retinoic acid","β-Carotene"],a:1,e:"Retinol is specifically essential for reproductive function."},
+{q:"Vision in dim light and color vision depend on which active form of Vitamin A?",o:["Retinol","Retinal","Retinoic acid","Cholecalciferol"],a:1,e:"Retinal is required for proper vision by synthesizing rhodopsin in rods and cones."},
+{q:"Cellular growth and differentiation of epithelial tissue is mediated by:",o:["Retinol","Retinal","Retinoic acid","β-Carotene"],a:2,e:"Retinoic acid is necessary for cellular growth, epithelial differentiation, and mucus secretion."},
+{q:"Apart from being a Vitamin A precursor, β-carotene's key function is:",o:["Vision","Acting as an antioxidant","Bone mineralization","Blood clotting"],a:1,e:"β-Carotene independently acts as an antioxidant in the body."},
+{q:"The visual pigment found in the rods and cones of the retina is called:",o:["Opsin","Rhodopsin","Retinal epithelium","Isomerase"],a:1,e:"Rhodopsin is the visual pigment formed by combination of opsin with 11-cis-retinal."},
+{q:"Rhodopsin is formed by the combination of:",o:["Retinol and retinoic acid","Opsin and 11-cis-retinal","Retinal and β-carotene","Opsin and all-trans-retinal"],a:1,e:"Opsin (a protein) combines with 11-cis-retinal to form rhodopsin."},
+{q:"Upon exposure to light, rhodopsin is converted to:",o:["11-cis-retinal + opsin","All-trans-retinal, separated from opsin","Retinoic acid","β-Carotene"],a:1,e:"Light causes rhodopsin to convert into all-trans-retinal, which dissociates from opsin."},
+{q:"In the visual cycle, which enzyme reduces all-trans-retinal to all-trans-retinol?",o:["Isomerase","NADPH reductase","25-Hydroxylase","1α-Hydroxylase"],a:1,e:"NADPH reductase catalyzes reduction of all-trans-retinal to all-trans-retinol."},
+{q:"In the visual cycle, all-trans-retinol travels via blood to which organ for isomerization?",o:["Kidney","Liver","Skin","Directly back to the retina without transport"],a:1,e:"All-trans-retinol is transported to the liver, where isomerase converts it to 11-cis-retinol."},
+{q:"The earliest ocular sign of Vitamin A deficiency, related to dim-light vision, is:",o:["Bitot's spot","Night blindness (Nyctalopia)","Keratomalacia","Corneal scarring"],a:1,e:"Night blindness is typically the earliest manifestation of Vitamin A deficiency affecting vision."},
+{q:"White triangular plaques firmly adherent to the conjunctiva describe:",o:["Xerophthalmia","Bitot's spot","Keratomalacia","Corneal xerosis"],a:1,e:"Bitot's spots are white, triangular, foamy plaques firmly adherent to the conjunctiva."},
+{q:"Softening, ulceration, and potential blindness of the cornea due to severe Vitamin A deficiency is called:",o:["Bitot's spot","Keratomalacia","Nyctalopia","Follicular hyperkeratosis"],a:1,e:"Keratomalacia = corneal softening, ulceration, photophobia, and scarring — can lead to blindness."},
+{q:"Xerophthalmia is characterized by:",o:["Excess tear production","Dryness and keratinization of the cornea and conjunctiva","Increased Vitamin A storage","Retinal detachment"],a:1,e:"Xerophthalmia = abnormal dryness and keratinization of the cornea and conjunctiva."},
+{q:"The 'toad skin' appearance seen in Vitamin A deficiency refers to:",o:["Papular eruption alone","Dryness and roughness of skin with follicular hyperkeratosis","Hyperpigmentation","Excess sebum production"],a:1,e:"Vitamin A deficiency causes dry, rough skin with follicular hyperkeratosis — 'toad skin.'"},
+{q:"Vitamin A deficiency increases susceptibility to infection, primarily of:",o:["The cardiovascular system","The epithelial lining of the GIT and respiratory tract","The nervous system","The renal system"],a:1,e:"Deficiency compromises epithelial integrity, increasing GIT and respiratory tract infections."},
+{q:"Which of the following is a sign of Vitamin A deficiency rather than toxicity?",o:["Hepatomegaly","Increased intracranial pressure","Night blindness","Teratogenicity"],a:2,e:"Night blindness is a deficiency manifestation; the others are toxicity features."},
+{q:"Vitamin A toxicity (hypervitaminosis A) carries which specific reproductive/fetal risk?",o:["Male sterility","Teratogenicity","Improved fertility","No effect on the fetus"],a:1,e:"Excess Vitamin A is teratogenic and can cause birth defects."},
+{q:"Vitamin D is unique among vitamins in that it functions physiologically like a:",o:["Vitamin only","Hormone","Enzyme","Co-enzyme"],a:1,e:"Vitamin D is a sterol that acts like a hormone."},
+{q:"Ergocalciferol (Vitamin D2) is obtained from:",o:["Animal sources","Plant sources","Skin synthesis only","Kidney synthesis only"],a:1,e:"Ergocalciferol (D2) is the plant-derived form."},
+{q:"Cholecalciferol (Vitamin D3) is obtained from:",o:["Plant sources only","Animal sources and skin synthesis","Liver synthesis only","Intestinal synthesis only"],a:1,e:"Cholecalciferol comes from animal dietary sources and skin synthesis."},
+{q:"The endogenous precursor of Vitamin D synthesized in the skin is:",o:["Cholesterol","7-Dehydrocholesterol","Calcitriol","25-Hydroxycholecalciferol"],a:1,e:"7-Dehydrocholesterol is converted to cholecalciferol in the skin upon UV exposure."},
+{q:"Approximately how much daily sunlight exposure is sufficient to prevent Vitamin D deficiency?",o:["1 hour","10 minutes","5 hours","None; diet alone is always required"],a:1,e:"About 10 minutes of daily sun exposure is sufficient."},
+{q:"The RDA of Vitamin D for an adult is:",o:["400 I.U.","200 I.U.","5000 I.U.","10 mg"],a:1,e:"RDA for adults is 200 I.U."},
+{q:"The RDA of Vitamin D for children is:",o:["200 I.U.","400 I.U.","5000 I.U.","100 I.U."],a:1,e:"Children require 400 I.U."},
+{q:"In the liver, cholecalciferol is converted by 25-hydroxylase to:",o:["Calcitriol","25-Hydroxycholecalciferol","7-Dehydrocholesterol","Ergocalciferol"],a:1,e:"First hydroxylation occurs in liver, forming 25-hydroxycholecalciferol."},
+{q:"In the kidney, 25-hydroxycholecalciferol is converted by 1α-hydroxylase to:",o:["7-Dehydrocholesterol","Cholecalciferol","Calcitriol (1,25-dihydroxycholecalciferol)","Ergocalciferol"],a:2,e:"Second hydroxylation occurs in kidney, producing calcitriol."},
+{q:"Calcitriol raises plasma Ca²⁺ levels by all of the following mechanisms EXCEPT:",o:["Increasing intestinal absorption of Ca²⁺","Decreasing urinary loss of Ca²⁺","Stimulating bone resorption (PTH-mediated)","Increasing urinary excretion of Ca²⁺"],a:3,e:"Calcitriol decreases (not increases) urinary loss of Ca²⁺."},
+{q:"Vitamin D deficiency is relatively less common in:",o:["Temperate countries","Tropical countries","Polar regions","Industrialized nations with little sun"],a:1,e:"Abundant sunlight makes Vitamin D deficiency less common in tropical countries."},
+{q:"Vitamin D deficiency in children results in:",o:["Osteomalacia","Rickets","Osteoporosis","Scurvy"],a:1,e:"In children, Vitamin D deficiency causes rickets."},
+{q:"Vitamin D deficiency in adults results in:",o:["Rickets","Osteomalacia","Beriberi","Pellagra"],a:1,e:"In adults, deficiency causes osteomalacia."},
+{q:"Bow legs, knock knees, rickety rosary, and pigeon chest are classic deformities seen in:",o:["Osteomalacia","Rickets","Osteoporosis","Scurvy"],a:1,e:"These deformities are characteristic of rickets."},
+{q:"In renal rickets, the underlying defect is:",o:["Poor dietary Vitamin D intake","Decreased renal ability to form active Vitamin D, resulting from chronic renal failure","Defective tubular reabsorption of phosphate alone","Defective tubular reabsorption of bicarbonate alone"],a:1,e:"Renal rickets results from CRF impairing 1α-hydroxylation."},
+{q:"Renal rickets is treated with:",o:["Vitamin D with phosphate","Active Vitamin D (calcitriol)","Ergocalciferol alone","Calcium supplementation alone"],a:1,e:"Since the kidney can't activate Vitamin D, treatment requires calcitriol directly."},
+{q:"Hypophosphatemic rickets involves a defect in tubular reabsorption of:",o:["Bicarbonate","Phosphate (PO₄³⁻)","Glucose","Amino acids"],a:1,e:"Caused by a renal tubular defect in phosphate reabsorption."},
+{q:"Vitamin D-resistant rickets involves a defect in tubular reabsorption of:",o:["Phosphate only","HCO₃⁻, PO₄³⁻, glucose, and amino acids","Glucose only","Calcium only"],a:1,e:"Involves a broader tubular reabsorption defect."},
+{q:"The term 'osteomalacia' is derived from Greek words meaning:",o:["'Bone' and 'hardness'","'Bone' and 'softness'","'Cartilage' and 'growth'","'Muscle' and 'weakness'"],a:1,e:"Osteomalacia = 'osteon' (bone) + 'malacia' (softness)."},
+{q:"In osteomalacia, laboratory investigations typically show:",o:["Increased Ca²⁺, increased PO₄, decreased ALP","Decreased Ca²⁺, decreased PO₄, increased ALP","Normal Ca²⁺, normal PO₄, normal ALP","Decreased ALP only, with normal Ca²⁺ and PO₄"],a:1,e:"Osteomalacia shows decreased Ca²⁺, decreased PO₄, increased ALP."},
+{q:"Osteoporosis is defined as:",o:["Loss of bone matrix with normal bone mass","Loss of bone mass per unit volume, with the bone matrix remaining normal","Excess bone mineralization","Increased bone density"],a:1,e:"Osteoporosis involves loss of bone mass while matrix composition stays normal."},
+{q:"The population at highest risk for osteoporosis is:",o:["Young children","Post-menopausal women over 65 years","Adult males under 30","Pregnant women"],a:1,e:"Post-menopausal women above 65 are at greatest risk."},
+{q:"The investigation of choice that shows reduced bone mass in osteoporosis is:",o:["Serum calcium","X-ray","Blood glucose","Liver function test"],a:1,e:"X-ray imaging demonstrates reduced bone mass."},
+{q:"Vitamin D is considered the most toxic of all vitamins because excess intake causes:",o:["Hypocalcemia","Hypercalcemia leading to renal stone formation","Anemia","Vision loss"],a:1,e:"Excess Vitamin D causes hypercalcemia, leading to renal stones."},
+{q:"Which of the following is NOT a feature of Vitamin D toxicity?",o:["Loss of appetite","Increased thirst and weight loss","Night blindness","Nausea"],a:2,e:"Night blindness is a Vitamin A deficiency sign, not Vitamin D toxicity."},
+{q:"Vitamin D is justified as a hormone because:",o:["It is synthesized in the skin, activated in the kidney, and acts on target organs via a receptor–DNA mechanism","It is obtained only from the diet","It has no defined target organs","It functions purely as a coenzyme"],a:0,e:"D3 is synthesized in skin, calcitriol made in kidney, acts like a steroid hormone via nuclear receptor mechanism."},
+{q:"The three target organs of calcitriol are:",o:["Heart, lungs, liver","Bone, intestine, and kidney","Skin, muscle, brain","Pancreas, spleen, stomach"],a:1,e:"Calcitriol acts on bone, intestine, and kidney to regulate calcium homeostasis."},
+{q:"Calcitriol's mechanism of action closely resembles that of a:",o:["Peptide hormone","Steroid hormone","Amine hormone","Eicosanoid"],a:1,e:"Calcitriol binds a cytosolic receptor forming a hormone-receptor complex that acts on DNA — like a steroid hormone."},
+{q:"How many tocopherols have been identified?",o:["About 4","About 8","About 12","About 2"],a:1,e:"About 8 tocopherols have been identified; α-tocopherol is most active."},
+{q:"The most biologically active tocopherol is:",o:["β-Tocopherol","γ-Tocopherol","α-Tocopherol","δ-Tocopherol"],a:2,e:"α-Tocopherol shows the greatest biological activity."},
+{q:"Vitamin E is also known as the:",o:["Anti-rachitic vitamin","Antisterility vitamin","Antihemorrhagic vitamin","Antiscorbutic vitamin"],a:1,e:"Vitamin E is called the 'antisterility vitamin' due to its role in reproduction."},
+{q:"Which of the following is a plant source of Vitamin E?",o:["Liver","Fish oil","Corn oil","Milk"],a:2,e:"Vegetable oils like corn oil are plant sources of Vitamin E."},
+{q:"The RDA of Vitamin E for an adult male is:",o:["8 mg","10 mg","200 I.U.","5000 I.U."],a:1,e:"RDA of Vitamin E for adult males is 10 mg."},
+{q:"The RDA of Vitamin E for an adult female is:",o:["10 mg","8 mg","400 I.U.","4000 I.U."],a:1,e:"RDA of Vitamin E for adult females is 8 mg."},
+{q:"Vitamin E's main antioxidant function is to prevent peroxidation of:",o:["Proteins","PUFA (polyunsaturated fatty acids) in cell membranes","Carbohydrates","Nucleic acids only"],a:1,e:"As a membrane antioxidant, Vitamin E prevents PUFA peroxidation."},
+{q:"Besides membrane lipids, Vitamin E also protects which of the following from oxidation?",o:["Vitamin C","Vitamin A and β-carotene","Vitamin K","Vitamin B12"],a:1,e:"Vitamin E prevents oxidation of Vitamin A and β-carotene."},
+{q:"Vitamin E's prophylactic function includes:",o:["Increasing the risk of atherosclerosis","Reducing the risk of atherosclerosis and delaying cataract onset","Causing cataracts","Promoting abnormal blood clot formation"],a:1,e:"Vitamin E reduces atherosclerosis risk and delays cataract onset."},
+{q:"Vitamin E deficiency in newborns commonly causes:",o:["Rickets","Hemolytic anemia, due to fragile RBC membranes","Scurvy","Night blindness"],a:1,e:"Deficient Vitamin E makes RBC membranes fragile, leading to hemolytic anemia of the newborn."},
+{q:"Vitamin E deficiency is classically associated with all of the following EXCEPT:",o:["Chronic liver disease","Cystic fibrosis","Severe fat malabsorption","Excess dietary fat intake"],a:3,e:"Vitamin E deficiency occurs with poor fat absorption/utilization, not excess dietary fat."},
+{q:"Compared to other vitamins, the toxicity of Vitamin E is:",o:["The most toxic of all vitamins","The least toxic of all vitamins","Moderately toxic","Equally as toxic as Vitamin D"],a:1,e:"Vitamin E is the least toxic of all vitamins."}
+];
+
+let examOrder=[],currentIdx=0,score=0,answered=false,explainMode='after';
+
+function shuffle(arr){
+  for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]];}
+  return arr;
+}
+function toggleExplainMode(){
+  explainMode = explainMode==='after' ? 'immediate' : 'after';
+  document.getElementById('explainModeLabel').textContent = explainMode==='after' ? 'After Answer' : 'Immediate';
+}
+function startExam(){
+  examOrder=shuffle([...Array(questions.length).keys()]);
+  currentIdx=0;score=0;
+  document.getElementById('examSummary').textContent='';
+  renderQuestion();
+}
+function updateProgress(){
+  document.getElementById('progressFill').style.width = ((currentIdx)/examOrder.length*100)+'%';
+}
+function renderQuestion(){
+  updateProgress();
+  const container=document.getElementById('examContainer');
+  if(currentIdx>=examOrder.length){
+    container.innerHTML='';
+    document.getElementById('progressFill').style.width='100%';
+    document.getElementById('examSummary').textContent = `🎉 Exam complete! Score: ${score} / ${examOrder.length}`;
+    return;
+  }
+  const q=questions[examOrder[currentIdx]];
+  answered=false;
+  let optsHtml=q.o.map((opt,i)=>`<button class="opt" data-idx="${i}" onclick="selectOption(${i})">${opt}</button>`).join('');
+  container.innerHTML=`
+    <div class="q-card">
+      <h4>Q${currentIdx+1} of ${examOrder.length}: ${q.q}</h4>
+      ${optsHtml}
+      <div class="explain" id="explainBox"><b>Explanation:</b> ${q.e}</div>
+      <div style="margin-top:12px;">
+        <button class="secondary" onclick="nextQuestion()">Skip / Next ▶</button>
+      </div>
+    </div>`;
+}
+function selectOption(i){
+  if(answered)return;
+  answered=true;
+  const q=questions[examOrder[currentIdx]];
+  const btns=document.querySelectorAll('.opt');
+  btns.forEach((b,idx)=>{
+    b.onclick=null;
+    if(idx===q.a) b.classList.add('correct');
+    else if(idx===i) b.classList.add('incorrect');
+  });
+  if(i===q.a) score++;
+  document.getElementById('explainBox').style.display='block';
+  setTimeout(()=>{ /* auto-advance not forced; user clicks next */ },0);
+}
+function nextQuestion(){
+  currentIdx++;
+  renderQuestion();
+}
+
+/* ---------- SAQ DATA (from Exam-Style Question Bank doc) ---------- */
+const saqData=[
+{title:"General, Classification & Vitamin B-Complex", items:[
+  ["1.","(a) Define vitamins. Classify vitamins with examples.","(b) Differentiate between fat-soluble and water-soluble vitamins."],
+  ["2.","(a) Name the fat-soluble vitamins that have antioxidant properties.","(b) Which fat-soluble vitamin has co-enzyme activity? Name its co-enzyme form(s)."],
+  ["3.","(a) Name the energy-releasing vitamins of the B-complex group along with their active/co-enzyme forms.","(b) Name the haemopoietic vitamins of the B-complex group."],
+  ["4.","(a) Write the chemical names and active/co-enzyme forms of Vitamin B1, B2, and B3.","(b) Write the chemical names and active forms of Vitamin B5, B6, B7, B12, and Folic acid."],
+  ["5.","(a) Write a short note on Coenzyme-A (CoA) and its parent vitamin.","(b) What is TPP? Name the vitamin from which it is derived and its function."]
+]},
+{title:"Vitamin A", items:[
+  ["6.","(a) What are retinoids? Name them.","(b) What is the precursor (pro-vitamin) form of Vitamin A? Mention its function."],
+  ["7.","(a) Name the active forms of Vitamin A.","(b) Mention the sources and functions of Vitamin A."],
+  ["8.","(a) Write the sources, functions, and deficiency manifestations of Vitamin A.","(b) What is the RDA of Vitamin A for an adult male and an adult female?"],
+  ["9.","(a) Which vitamin is responsible for maintaining vision? Write its active form.","(b) What is keratomalacia?"],
+  ["10.","(a) Name the active form of Vitamin A required for vision. Describe the visual cycle diagrammatically.","(b) Write down the ocular manifestations of Vitamin A deficiency."],
+  ["11.","(a) Define Xerophthalmia and Bitot's spot.","(b) Write the extra-ocular manifestations (effects on skin, growth, and reproduction) of Vitamin A deficiency."],
+  ["12.","(a) Write a short note on Hypervitaminosis A (toxicity of Vitamin A).","(b) What are the functions of retinoic acid and β-carotene?"],
+  ["13.","Write short notes on: (a) Retinol (b) Bitot's spot (c) Night blindness (Nyctalopia)"]
+]},
+{title:"Vitamin D", items:[
+  ["14.","(a) Name the two natural forms of Vitamin D along with their sources.","(b) Describe the activation pathway of Vitamin D."],
+  ["15.","(a) What is 7-dehydrocholesterol? What is its significance in Vitamin D synthesis?","(b) What is the active/hormonal form of Vitamin D? Name the enzymes involved in its synthesis and the organs where they act."],
+  ["16.","(a) Write the functions of Vitamin D.","(b) Justify the statement — \"Vitamin D is a hormone.\""],
+  ["17.","(a) Write the sources, RDA, and deficiency manifestations of Vitamin D.","(b) What is rickets? Write its clinical features."],
+  ["18.","(a) Classify the types of rickets.","(b) Differentiate between renal rickets and hypophosphatemic rickets."],
+  ["19.","(a) Define osteomalacia. Mention its investigation findings.","(b) Define osteoporosis. Who is at greatest risk of developing it?"],
+  ["20.","(a) Differentiate between rickets, osteomalacia, and osteoporosis.","(b) Write a short note on the toxicity of Vitamin D."],
+  ["21.","Write short notes on: (a) Calcitriol (b) Rickety rosary (c) Vitamin D-resistant rickets"]
+]},
+{title:"Vitamin E", items:[
+  ["22.","(a) Write the chemistry and sources of Vitamin E.","(b) Why is Vitamin E called the \"antisterility vitamin\"?"],
+  ["23.","(a) Write the functions of Vitamin E.","(b) Write the deficiency manifestations of Vitamin E."],
+  ["24.","(a) Mention the RDA of Vitamin E for an adult male and an adult female.","(b) Write a short note on the toxicity of Vitamin E."],
+  ["25.","Write short notes on: (a) α-Tocopherol (b) Hemolytic anemia of the newborn (in relation to Vitamin E deficiency)"]
+]},
+{title:"Comprehensive & Comparative Questions", items:[
+  ["26.","(a) Compare the general criteria of fat-soluble and water-soluble vitamins under the headings: storage, excretion, onset of deficiency, and toxicity.","(b) Name one condition each caused by deficiency of Vitamin A, Vitamin D, and Vitamin E."],
+  ["27.","(a) Tabulate the chemical names and active forms of all four fat-soluble vitamins (A, D, E, K).","(b) Which of the fat-soluble vitamins is the most toxic, and which is the least toxic? Justify."]
+]}
+];
+
+function renderSAQ(){
+  const container=document.getElementById('saqContainer');
+  let html='';
+  saqData.forEach(group=>{
+    html+=`<div class="saq-group"><h3>${group.title}</h3>`;
+    group.items.forEach(item=>{
+      html+=`<div class="saq-item"><b>${item[0]}</b>`;
+      for(let i=1;i<item.length;i++){
+        html+=`<div class="saq-sub">${item[i]}</div>`;
+      }
+      html+=`</div>`;
+    });
+    html+=`</div>`;
+  });
+  container.innerHTML=html;
+}
+renderSAQ();
+</script>
+</body>
+</html>
